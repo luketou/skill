@@ -8,9 +8,14 @@ Snapshot of the agent skills installed in `~/.agents/skills`, kept here to recor
 | `nature/` | [Yuan1z0825/nature-skills](https://github.com/Yuan1z0825/nature-skills) | Apache-2.0 (`nature/LICENSE`) |
 | `cmi-hpc/` | local, rewritten from [luketou/mdgen_neighbor](https://github.com/luketou/mdgen_neighbor) `.claude/skills/hpc-workflow`; `reference.md` (connection, node hardware, node selection, submit) and `scripts/` (`hpc_run.py`, `smoke_cpu.sh`) added 2026-11-22 | none |
 | `m5-hpc/` | local, m5 RTX 4090 cluster workflow | none |
+| `matt-pstack/` | local, merges `mattpocock/ask-matt` with the [pstack](https://github.com/michael-denyer/pstack-claude) plugin's skills (written against pstack 0.9.172); `PHASE-BOUNDARIES.md` copied from `ask-matt` with a pstack section added | MIT, derived from `mattpocock/` |
 | `slurm_alias/` | local, Slurm HPC alias shortcuts (`q`, `qs`, `pbs`) and node monitor | none |
 
 Upstream hashes come from `~/.agents/.skill-lock.json` (`skillFolderHash`). Running `npx skills update` overwrites the local changes listed below; restore them from this repo.
+
+## Local changes (2026-12-04)
+
+- `matt-pstack/` (new, local): a router over Matt's skills and pstack. Matt's skills decide what to build (grill → spec → tickets → retro); pstack executes and proves each unit (`/poteto-mode` playbooks, `pstack:architect`, `pstack:interrogate`, verification skills). Each unit has one driver: `/implement` for tickets, `/poteto-mode` for ad-hoc work. `ask-matt` itself stays unchanged, so `npx skills update` does not touch the merged router.
 
 ## Local changes (2026-10-24)
 
@@ -27,6 +32,7 @@ Upstream hashes come from `~/.agents/.skill-lock.json` (`skillFolderHash`). Runn
 | Skill | 呼叫方式 | 功能 | 使用時機 |
 |---|---|---|---|
 | `ask-matt` | 手動 | 這套 skill 的導覽：根據你的情況推薦該用哪個 skill 或流程 | 忘了有哪些 skill、不確定從哪個開始時 |
+| `matt-pstack` | 手動 | `ask-matt` 加上 pstack 的合併導覽：Matt 管規劃（grill → spec → tickets），pstack 管每件工作的執行與驗證；含撞名 skill 的選用表 | 同時裝了 pstack，不確定該用 Matt 還是 pstack 的 skill 時 |
 | `grilling` | 自動 | 以決策樹方式一輪輪追問，直到雙方對計畫有共同理解 | 想把計畫、決策或想法的漏洞問出來時；說「grill」時觸發 |
 | `grill-me` | 手動 | 呼叫 `grilling` 的捷徑 | 想直接開始被追問、壓力測試計畫時 |
 | `grill-with-docs` | 手動 | `grilling` 加 `domain-modeling`：邊追問邊寫 ADR 與術語表 | 釐清設計的同時要留下決策紀錄與專案術語時 |
