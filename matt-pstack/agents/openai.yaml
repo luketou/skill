@@ -1,0 +1,5 @@
+interface:
+  display_name: "Matt + pstack"
+  short_description: "Find the right skill across Matt and pstack"
+policy:
+  allow_implicit_invocation: false
