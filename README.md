@@ -1,38 +1,209 @@
 # Skills
 
-Snapshot of the agent skills installed in `~/.agents/skills`, kept here to record versions and local edits.
+一套給 [Claude Code](https://claude.com/claude-code) 用的 skill 合集，主軸是一條從「想法」到「合併 PR」的工程流程：
 
-| Folder | Upstream | License |
+- **Matt Pocock 的 skill** 決定**做什麼、按什麼順序**：追問釐清 → 寫 spec → 拆 ticket → 實作 → 回顧。
+- **[pstack](https://github.com/michael-denyer/pstack-claude)** 決定**每件工作怎麼做、怎麼證明做對**：重現問題、先設計再寫、多模型評審。
+- **`matt-pstack`** 在兩者之間當導航：不知道下一步做什麼時，它看目前狀態推薦一個 skill。
+
+另外附論文寫作（`nature/`）和 HPC 叢集工具（`hpc/`）兩包，可以只裝需要的。
+
+## 目錄
+
+- [套件](#套件)
+- [安裝](#安裝)
+- [使用流程](#使用流程)
+- [個人化設定](#個人化設定)
+- [更新與移除](#更新與移除)
+- [常見問題](#常見問題)
+- [Skill 功能與使用時機](#skill-功能與使用時機)
+
+## 套件
+
+| 包 | 內容 | 誰需要 |
 |---|---|---|
-| `mattpocock/` | [mattpocock/skills](https://github.com/mattpocock/skills) | MIT (`mattpocock/LICENSE`) |
-| `nature/` | [Yuan1z0825/nature-skills](https://github.com/Yuan1z0825/nature-skills) | Apache-2.0 (`nature/LICENSE`) |
-| `cmi-hpc/` | local, rewritten from [luketou/mdgen_neighbor](https://github.com/luketou/mdgen_neighbor) `.claude/skills/hpc-workflow`; `reference.md` (connection, node hardware, node selection, submit) and `scripts/` (`hpc_run.py`, `smoke_cpu.sh`) added 2026-11-22 | none |
-| `m5-hpc/` | local, m5 RTX 4090 cluster workflow | none |
-| `matt-pstack/` | local, merges `mattpocock/ask-matt` with the [pstack](https://github.com/michael-denyer/pstack-claude) plugin's skills (written against pstack 0.9.172); `PHASE-BOUNDARIES.md` copied from `ask-matt` with a pstack section added | MIT, derived from `mattpocock/` |
-| `slurm_alias/` | local, Slurm HPC alias shortcuts (`q`, `qs`, `pbs`) and node monitor | none |
+| `matt` | 38 個工程流程 skill（`grill-with-docs`、`to-spec`、`to-tickets`、`implement`、`code-review`、`retro`…） | 用 Claude Code 寫程式的人 |
+| `pstack` | `matt-pstack`（導航）、`issue-style`（發 issue 規範）、`config/`（模型設定與全域規則） | 同時用 Matt 流程和 pstack plugin 的人；需要先裝 `matt` |
+| `nature` | 21 個論文 skill：文獻檢索、閱讀、寫作、投稿、返修 | 寫論文、研究計畫的人 |
+| `hpc` | `cmi-hpc`、`m5-hpc`、`slurm_alias` | 只對特定叢集有用，一般人不用裝 |
 
-Upstream hashes come from `~/.agents/.skill-lock.json` (`skillFolderHash`). Running `npx skills update` overwrites the local changes listed below; restore them from this repo.
+## 安裝
 
-## Local changes (2026-12-04)
+### 1. 前置需求
 
-- `matt-pstack/` (new, local): a router over Matt's skills and pstack. Matt's skills decide what to build (grill → spec → tickets → retro); pstack executes and proves each unit (`/poteto-mode` playbooks, `pstack:architect`, `pstack:interrogate`, verification skills). Each unit has one driver: `/implement` for tickets, `/poteto-mode` for ad-hoc work. `ask-matt` itself stays unchanged, so `npx skills update` does not touch the merged router.
+- [Claude Code](https://claude.com/claude-code)（CLI、Desktop 的 Code 分頁或 IDE 外掛都可以）
+- `git`
+- [GitHub CLI `gh`](https://cli.github.com/)，並已 `gh auth login`：`to-spec`、`to-tickets`、`triage`、`matt-pstack` 要用它讀寫 issue 和 PR
 
-## Local changes (2026-10-24)
+### 2. 下載並執行安裝腳本
 
-- `mattpocock/implement`: adds Survey / Subtract / Audit-the-diff steps and lean rules (smallest diff, reuse before adding), based on pstack's laziness-protocol and subtract-before-you-add.
-- `mattpocock/implement-spec`: implementer subagents follow steps 1-4 of `implement` instead of calling `tdd` directly, and the final report includes out-of-scope cleanup.
-- `nature/nature-*`: descriptions rewritten with `writing-for-agents` (one trigger per branch, explicit hand-offs between overlapping skills); `nature-paper-trans`, `nature-literature-pipeline` and `nature-shared` set to `disable-model-invocation: true`; some bodies trimmed. Usage guide: `nature/USAGE.zh-TW.md`.
+macOS / Linux（Windows 的 Git Bash 也可以）：
+
+```bash
+git clone https://github.com/luketou/skill.git
+cd skill
+./install.sh matt pstack        # 只裝工程流程；全部裝就不加參數
+```
+
+Windows PowerShell：
+
+```powershell
+git clone https://github.com/luketou/skill.git
+cd skill
+powershell -ExecutionPolicy Bypass -File .\install.ps1 matt pstack
+```
+
+可用的選項：
+
+| 指令 | 作用 |
+|---|---|
+| `./install.sh` | 安裝全部四包 |
+| `./install.sh matt nature` | 只裝指定的包 |
+| `./install.sh --dry-run pstack` | 只列出會做什麼，不寫任何檔（PowerShell 用 `-DryRun`） |
+| `CLAUDE_CONFIG_DIR=/path ./install.sh` | Claude Code 設定目錄不在 `~/.claude` 時 |
+| `SKILLS_DIR=/path ./install.sh` | skill 要裝到別的資料夾時 |
+
+腳本會：
+
+1. 把每個 skill 資料夾複製到 `~/.claude/skills/`。
+2. 已經有同名 skill 而且內容不同時，先把舊的搬到 `~/.claude/skills-backup/<時間>/`，**不會直接覆蓋**；內容相同就跳過，重跑沒有副作用。
+3. 裝 `pstack` 時，另外把 `pstack-models.md` 放到 `~/.claude/`，並在 `~/.claude/CLAUDE.md` 末尾加上它的引用和兩條規則（已經有就不重複加）。
+
+### 3. 裝 `pstack` 包的另外兩個依賴
+
+在 Claude Code 裡安裝 pstack plugin：
+
+```text
+/plugin marketplace add michael-denyer/pstack-claude
+/plugin install pstack@pstack-claude
+```
+
+安裝 `issue-style` 會用到的 academic-humanizer：
+
+```bash
+git clone https://github.com/AIScientists-Dev/academic-humanizer ~/.claude/skills/academic-humanizer
+```
+
+### 4. 確認裝好了
+
+開一個新的 Claude Code session（已開著的 session 執行 `/reload-plugins`），然後：
+
+- 打 `/` 看得到 `matt-pstack`、`grill-with-docs`、`to-spec` 等指令。
+- 在任何 git repo 裡打 `/matt-pstack`，它會回報目前位置並推薦下一步。
+
+### 5. 每個新 repo 第一次使用前
+
+在 repo 裡執行一次 `/setup-matt-pocock-skills`，設定 issue tracker（GitHub、GitLab 或本地檔案）、triage 標籤和文件位置。
+
+## 使用流程
+
+### 全貌
+
+```mermaid
+flowchart TD
+  G["/grill-with-docs<br/>追問釐清，寫 GLOSSARY 與 ADR"] --> Q{"一個 session 做得完？"}
+  Q -- 否 --> S["/to-spec<br/>發布 spec issue"] --> T["/to-tickets<br/>拆成有阻擋關係的 ticket"] --> I["/clear → /implement<br/>每張 ticket 一次"]
+  Q -- 是 --> I2["/implement 或直接描述<br/>（pstack 自動走 poteto-mode）"]
+  I --> R["/code-review<br/>高風險加 pstack:interrogate"]
+  I2 --> R
+  R --> P["/pr 寫 PR → /steward 盯到可以合併"] --> RT["/retro 回顧"]
+  S -. 發布前 .-> IS["issue-style<br/>潤稿、加圖、等你確認"]
+  T -. 發布前 .-> IS
+```
+
+### 範例：做一個新功能
+
+| 步驟 | 你輸入 | 會發生什麼 |
+|---|---|---|
+| 1 | `/grill-with-docs 我想讓匯出支援 CSV` | Claude 一題一題追問需求和邊界，把術語寫進 `GLOSSARY.md`、決定寫成 ADR |
+| 2 | `/matt-pstack` | 它看到「grill 完、還沒有 spec」，推薦 `/to-spec`，並列出後面的路線 |
+| 3 | `/to-spec` | 整理成 spec；`issue-style` 潤稿、需要時加流程圖，**給你看過才發布** |
+| 4 | `/to-tickets` | 拆成幾張可以獨立完成的 ticket，標出誰擋誰，同樣先給你確認 |
+| 5 | `/clear`，再 `/implement #12` | 用乾淨的 context 實作第一張 ticket：最小 diff、測試先行，最後自動跑 `code-review`（對照 repo 規範和 spec）再 commit |
+| 6 | `/pstack:interrogate`（選用） | 改到金流、安全、資料等高風險地方時，讓多個模型試著證明它會壞 |
+| 7 | 「幫我開 PR」 | 用 `pr` skill 寫 PR 內容並開 PR；之後打 `/steward` 處理 CI 和評論 |
+| 8 | `/retro` | 回顧這次哪裡卡住，改進下次的環境；然後 `/clear` 做下一張 ticket |
+
+小修改不需要走完整流程：直接描述任務，pstack 的 hook 會自動判斷要不要走它的 Bug fix、Feature 等流程。
+
+### 不知道下一步時
+
+打 `/matt-pstack` 或直接說「下一步要幹嘛」。它會讀這次的對話、`git status`、PR、issue 和 `GLOSSARY.md`，從上往下比對，第一個符合的就是建議：
+
+| 目前狀況 | 下一步 |
+|---|---|
+| repo 還沒設定 Matt 的 skill | `/setup-matt-pocock-skills` |
+| 壞了、原因不明 | `/diagnosing-bugs` |
+| 壞了但原因清楚，或程式太慢 | 描述問題，交給 `/poteto-mode` |
+| 只有模糊想法 | `/grill-with-docs`；範圍很大又看不清：`/wayfinder` |
+| grill 完，卡在程式該長什麼樣 | `/pstack:architect` |
+| grill 完，要做出來才知道 | `/prototype`；多個方案比較：`/pstack:arena` |
+| 一個 session 做不完、沒有 spec | `/to-spec` |
+| 有 spec、沒有 ticket | `/to-tickets` |
+| 有可以開工的 ticket | `/clear` → `/implement`（整組平行跑：`/implement-spec`） |
+| 一個 session 做得完 | `/implement` 或直接描述給 `/poteto-mode` |
+| 有還沒審的 diff | `/code-review` → 高風險加 `/pstack:interrogate` 或 `/pstack:thermos` → `/pstack:deslop` |
+| 審完、還沒開 PR | `/pr` |
+| PR 的 CI 失敗或有評論 | `/pstack:fix-ci`、`/pstack:get-pr-comments` 或 `/steward` |
+| PR 已合併，或要收工 | `/retro` |
+| 未分類的 issue 太多 | `/triage` |
+| 忘了剛剛在做什麼 | `/pstack:ketchup`（這次對話）或 `/pstack:recall`（跨對話） |
+
+它的回答固定是四段：**目前位置**（附證據）、**下一步**和理由、**之後的路線**、**換階段的方式**（繼續、`/clear`、`/handoff`、交給 subagent 或 `/compact`）。
+
+### 三個習慣
+
+- **一件工作只有一個主導者**：有 ticket 用 `/implement`，沒有 ticket 才讓 `/poteto-mode` 主導，不要兩個一起叫。
+- **從 grill 到 `/to-tickets` 留在同一個對話**，實作每張 ticket 前才 `/clear`。
+- **發 issue 一律經過 `issue-style`**：繁體中文、代號和專有名詞保留英文、主張要有證據、有流程才加 mermaid 圖、發布前你要點頭。
+
+## 個人化設定
+
+`pstack` 包裝進去的 `~/.claude/pstack-models.md` 是作者自己的設定，請依你的環境調整：
+
+- **模型分工**：實作用 `sonnet`，除錯與判斷用 `opus`，最難的判斷用 `fable`，評審組四個模型並行。要改就重跑 `/pstack:setup-pstack`，或直接編輯檔案。
+- **外部 CLI 評審（選用）**：檔案最後一段讓 Claude 額外用 `codex-wsl`（OpenAI Codex）和 `agy`（Gemini 4 Neon）當評審與實作。**你沒有這兩個工具的話，刪掉「External CLI runners」那一段即可**。
+- **發 issue 的規範**寫在 `~/.claude/skills/issue-style/SKILL.md`，語言、畫圖時機、是否要確認都可以改。
+- **全域規則**在 `~/.claude/CLAUDE.md` 的「# Issues and grilling」段落。
+
+## 更新與移除
+
+- **更新**：`git pull` 後重跑安裝腳本。只有內容不同的 skill 會被替換，舊版自動備份到 `~/.claude/skills-backup/`。
+- **還原**：從 `~/.claude/skills-backup/<時間>/` 把資料夾搬回 `~/.claude/skills/`。
+- **移除**：刪掉 `~/.claude/skills/` 下對應的資料夾；`pstack` 包另外刪 `~/.claude/pstack-models.md`，並移除 `~/.claude/CLAUDE.md` 裡的 `@.../pstack-models.md` 行和「# Issues and grilling」段落。
+
+## 常見問題
+
+**打 `/` 看不到 skill？** 開新的 session，或執行 `/reload-plugins`。確認 skill 在 `~/.claude/skills/<名稱>/SKILL.md`。
+
+**有些 skill 不會自動觸發？** 標成「手動」的 skill 設了 `disable-model-invocation`，只能自己打指令（例如 `/to-spec`、`/implement`）。見下方表格的「呼叫方式」欄。
+
+**我已經用 `npx skills` 裝過 Matt 的 skill？** 安裝腳本會把現有的備份後換成這裡的版本（含 `implement`、`implement-spec` 的本地修改）。之後執行 `npx skills update` 會蓋回上游版本，想保留修改就重跑 `./install.sh matt`。
+
+**Claude Desktop 的一般聊天能用嗎？** 不行。這些 skill 依賴 git、`gh` 和本機檔案，請在 Claude Code（CLI、Desktop 的 Code 分頁或 IDE 外掛）裡使用。
+
+**Windows 執行 `install.ps1` 被擋？** 用 `powershell -ExecutionPolicy Bypass -File .\install.ps1`。
+
+**`hpc/cmi-hpc` 找不到 `hpc_run.py`？** 它的文件預設在 `~/.agents/skills/cmi-hpc/scripts/`，用本腳本安裝會在 `~/.claude/skills/cmi-hpc/scripts/`，把 `HPC_RUN` 指到那裡。
 
 ## Skill 功能與使用時機
 
 「呼叫方式」欄：**自動**表示模型會依描述自行觸發，也可以手動輸入 `/名稱`；**手動**表示設了 `disable-model-invocation: true`，只能自己輸入 `/名稱` 呼叫。
 
-### mattpocock：規劃與釐清
+### pstack：整合層
+
+| Skill / 檔案 | 呼叫方式 | 功能 | 使用時機 |
+|---|---|---|---|
+| `matt-pstack` | 自動 | 先讀目前狀態（對話、git、PR、issue、領域文件），對照 16 種情況推薦**一個**下一步 skill，並列出後續路線；也是 Matt 與 pstack 的合併地圖 | 不知道下一步要做什麼時；說「下一步要幹嘛」或打 `/matt-pstack` |
+| `issue-style` | 自動 | 發 issue 前的規範：繁中撰寫、academic-humanizer 潤稿、有流程才加 mermaid 圖、發布前給你確認 | `to-spec`、`to-tickets`、`triage`、`wayfinder` 或 `gh issue` 發布前 |
+| `config/pstack-models.md` | 設定檔 | pstack 各角色用的模型（opus/fable/sonnet/haiku），加上 codex-wsl 與 agy（Gemini 4 Neon）當評審與實作的約定 | 安裝腳本自動放到 `~/.claude/` 並接進 `CLAUDE.md` |
+| `config/CLAUDE.issues-and-grilling.md` | 設定檔 | 兩條全域規則：發 issue 前跑 `issue-style`；pstack 要追問時走 `grilling` + `domain-modeling` | 同上，自動接到 `~/.claude/CLAUDE.md` |
+
+### matt：規劃與釐清
 
 | Skill | 呼叫方式 | 功能 | 使用時機 |
 |---|---|---|---|
 | `ask-matt` | 手動 | 這套 skill 的導覽：根據你的情況推薦該用哪個 skill 或流程 | 忘了有哪些 skill、不確定從哪個開始時 |
-| `matt-pstack` | 手動 | `ask-matt` 加上 pstack 的合併導覽：Matt 管規劃（grill → spec → tickets），pstack 管每件工作的執行與驗證；含撞名 skill 的選用表 | 同時裝了 pstack，不確定該用 Matt 還是 pstack 的 skill 時 |
 | `grilling` | 自動 | 以決策樹方式一輪輪追問，直到雙方對計畫有共同理解 | 想把計畫、決策或想法的漏洞問出來時；說「grill」時觸發 |
 | `grill-me` | 手動 | 呼叫 `grilling` 的捷徑 | 想直接開始被追問、壓力測試計畫時 |
 | `grill-with-docs` | 手動 | `grilling` 加 `domain-modeling`：邊追問邊寫 ADR 與術語表 | 釐清設計的同時要留下決策紀錄與專案術語時 |
@@ -43,7 +214,7 @@ Upstream hashes come from `~/.agents/.skill-lock.json` (`skillFolderHash`). Runn
 | `research` | 自動 | 派背景 agent 查一手資料，結果寫成 repo 裡的 Markdown | 需要查文件、API 事實或做大量閱讀，又不想中斷手上工作時 |
 | `teach` | 手動 | 跨多個 session 有狀態地教你一個主題 | 想有系統地學一個新概念或技術時 |
 
-### mattpocock：規格與實作
+### matt：規格與實作
 
 | Skill | 呼叫方式 | 功能 | 使用時機 |
 |---|---|---|---|
@@ -58,7 +229,7 @@ Upstream hashes come from `~/.agents/.skill-lock.json` (`skillFolderHash`). Runn
 | `pr` | 自動 | PR 描述的範本 | 撰寫 PR body 時 |
 | `triage` | 手動 | 用狀態機推進 issue 與外部 PR：分類、驗證、必要時追問，寫成 agent 可直接接手的簡報 | 整理 issue tracker 上待處理的 issue 與 PR 時 |
 
-### mattpocock：架構與程式品質
+### matt：架構與程式品質
 
 | Skill | 呼叫方式 | 功能 | 使用時機 |
 |---|---|---|---|
@@ -70,7 +241,7 @@ Upstream hashes come from `~/.agents/.skill-lock.json` (`skillFolderHash`). Runn
 | `setup-pre-commit` | 自動 | 設定 Husky pre-commit：lint-staged（Prettier）、型別檢查、測試 | 想在 commit 時自動格式化與檢查時 |
 | `git-guardrails-claude-code` | 自動 | 設定 Claude Code hook，在執行前擋下 push、reset --hard、clean 等危險 git 指令 | 想防止 agent 做出破壞性的 git 操作時 |
 
-### mattpocock：Session 與協作
+### matt：Session 與協作
 
 | Skill | 呼叫方式 | 功能 | 使用時機 |
 |---|---|---|---|
@@ -82,7 +253,7 @@ Upstream hashes come from `~/.agents/.skill-lock.json` (`skillFolderHash`). Runn
 | `wizard` | 自動 | 產生互動式 bash 精靈，帶人一步步完成只有人能做的操作 | 設定雲端資源、憑證、CI secret、第三方後台或一次性遷移時 |
 | `scaffold-exercises` | 自動 | 建立課程練習的目錄結構（題目、解答、說明）並通過 lint | 建立 AI Hero 課程練習或新章節時 |
 
-### mattpocock：寫作
+### matt：寫作
 
 | Skill | 呼叫方式 | 功能 | 使用時機 |
 |---|---|---|---|
@@ -140,11 +311,33 @@ Upstream hashes come from `~/.agents/.skill-lock.json` (`skillFolderHash`). Runn
 |---|---|---|---|
 | `cmi-hpc` | 自動 / 手動 | CMI Slurm HPC 的選節點、job 提交（含 `scripts/hpc_run.py`）、smoke test、佇列與失敗分析 | 在 Slurm 叢集上選分區／節點、提交 job、跑分片工作與大規模運算時；連線、硬體與指令見 `cmi-hpc/reference.md` |
 | `m5-hpc` | 自動 / 手動 | m5 主機群（RTX 4090，無 Slurm，用 tmux）的部署與訓練流程 | 在 m5 cluster 跑 GPU 訓練或生成時 |
-| `slurm-alias` | Shell / 手動 | Slurm 常用別名（`q`, `qs`, `pbs`）與節點/GPU 資源即時監看腳本 | 在 Slurm 叢集查詢排程、尋找空閒 GPU/CPU 節點或監控資源時（詳見 [`slurm_alias/README.md`](slurm_alias/README.md)） |
+| `slurm-alias` | Shell / 手動 | Slurm 常用別名（`q`, `qs`, `pbs`）與節點/GPU 資源即時監看腳本 | 在 Slurm 叢集查詢排程、尋找空閒 GPU/CPU 節點或監控資源時（詳見 [`hpc/slurm_alias/README.md`](hpc/slurm_alias/README.md)） |
+
+## 本地修改紀錄
+
+Upstream hashes come from `~/.agents/.skill-lock.json` (`skillFolderHash`). Running `npx skills update` overwrites the local changes listed below; restore them with `./install.sh matt nature`.
+
+### Local changes (2026-12-10)
+
+- Repo regrouped: `mattpocock/` → `matt/`; `matt-pstack/`, `issue-style/`, `config/` → `pstack/`; `cmi-hpc/`, `m5-hpc/`, `slurm_alias/` → `hpc/`. Added `install.sh` (macOS, Linux, Git Bash) and `install.ps1` (Windows), `.gitignore`, and dropped committed `__pycache__`.
+
+- `pstack/matt-pstack/`: now model-invocable ("下一步要幹嘛", "what now") and state-aware. A new **Decide the next step** section reads the conversation, git, PRs, issues and domain docs, matches the first of 16 states on the main flow, and answers with where you are, one next skill, the remaining path, and the phase-boundary move. Adds two cross-layer rules: pstack interviews via `grilling` + `domain-modeling`, and every published issue goes through `issue-style`. Still written against pstack-claude 0.9.172 (the cursor/plugins build is disabled locally: no SessionStart hook in Claude Code, and it lacks `thermos`, `deslop`, `fix-ci` and others this router uses).
+- `pstack/issue-style/` (new): issues in 繁體中文 with English codes and terms, an academic-humanizer pass (claim-evidence discipline, no hype), a Mermaid diagram only when the issue has a flow, and the user's approval before publishing.
+- `pstack/config/` (new): copy `pstack-models.md` to `~/.claude/` and append `CLAUDE.issues-and-grilling.md` plus `@~/.claude/pstack-models.md` to `~/.claude/CLAUDE.md`.
+
+### Local changes (2026-12-04)
+
+- `pstack/matt-pstack/` (new, local): a router over Matt's skills and pstack. Matt's skills decide what to build (grill → spec → tickets → retro); pstack executes and proves each unit (`/poteto-mode` playbooks, `pstack:architect`, `pstack:interrogate`, verification skills). Each unit has one driver: `/implement` for tickets, `/poteto-mode` for ad-hoc work. `ask-matt` itself stays unchanged, so `npx skills update` does not touch the merged router.
+
+### Local changes (2026-10-24)
+
+- `matt/implement`: adds Survey / Subtract / Audit-the-diff steps and lean rules (smallest diff, reuse before adding), based on pstack's laziness-protocol and subtract-before-you-add.
+- `matt/implement-spec`: implementer subagents follow steps 1-4 of `implement` instead of calling `tdd` directly, and the final report includes out-of-scope cleanup.
+- `nature/nature-*`: descriptions rewritten with `writing-for-agents` (one trigger per branch, explicit hand-offs between overlapping skills); `nature-paper-trans`, `nature-literature-pipeline` and `nature-shared` set to `disable-model-invocation: true`; some bodies trimmed. Usage guide: `nature/USAGE.zh-TW.md`.
 
 ## 版本紀錄
 
-### mattpocock
+### matt
 
 | Skill | Upstream folder hash | Installed/updated | Local changes |
 |---|---|---|---|
