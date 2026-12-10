@@ -1,12 +1,56 @@
 ---
 name: matt-pstack
-description: Ask which skill or flow fits your situation, across Matt Pocock's skills and the pstack plugin. A router that merges the two.
-disable-model-invocation: true
+description: Decide the next skill when the user doesn't know what to do next. Reads the current state (conversation, git, issues, PRs, domain docs) and recommends one step across Matt Pocock's skills and the pstack plugin. Use for /matt-pstack, "下一步要幹嘛", "what now", "which skill should I use".
 ---
 
 # Matt + pstack
 
 You don't remember every skill, so ask.
+
+## Decide the next step
+
+When the user doesn't know what to do, don't recite the map below. Look at where the work stands and recommend **one** next step.
+
+**1. Read the state.** Run these in parallel and skip any that don't apply:
+
+- This conversation: was there a grill? a decision? a diff? a published issue? Which phase did it end in?
+- `git status`, `git branch --show-current`, `git log --oneline -5`, and the diff against the default branch.
+- `gh pr list --head <branch>`, then `gh pr view` / `gh pr checks` when a PR exists; `gh issue list --limit 20` for open specs, tickets, triage labels.
+- Whether `GLOSSARY.md`, `docs/adr/`, or the issue-tracker config from `/setup-matt-pocock-skills` exist.
+
+**2. Place it on the main flow.** The first row that matches wins:
+
+| State | Next step |
+|---|---|
+| Repo not set up for Matt's skills | `/setup-matt-pocock-skills` |
+| Something broken, cause unknown | `/diagnosing-bugs` |
+| Something broken, cause clear, or something slow | describe it; `/poteto-mode` runs Bug fix / Perf issue |
+| Only a vague idea, nothing grilled yet | `/grill-with-docs` (no working directory: `/grill-me`); huge and foggy: `/wayfinder` |
+| Grilled, an open question about code shape | `pstack:architect` |
+| Grilled, a question only something runnable can answer | `/prototype`; several rival answers: `pstack:arena` |
+| Grilled, needs more than one session, no spec yet | `/to-spec` |
+| Spec published, no tickets | `/to-tickets` |
+| Agent-ready tickets open, none in progress | `/clear`, then `/implement` on the first unblocked ticket (or `/implement-spec` for the whole graph) |
+| Grilled, fits one session | `/implement` if there's a clear work item; otherwise describe it for `/poteto-mode` |
+| Uncommitted or unreviewed diff | `/code-review`; high stakes add `pstack:interrogate` or `pstack:thermos`; then `pstack:deslop` |
+| Reviewed, no PR | `/pr` (with `pstack:make-pr-easy-to-review` if the history is noisy) |
+| PR open, failing CI or comments | `pstack:fix-ci` / `pstack:get-pr-comments`, or tell the user to type `/steward` |
+| PR merged, or the session is wrapping up | `/retro` before `/clear` |
+| Untriaged issues piling up | `/triage` |
+| Lost track of what happened | `pstack:ketchup` (this chat) or `pstack:recall` (across chats) |
+
+Every published issue goes through `issue-style` first (see the local rules below).
+
+**3. Answer in this shape**, in the user's language:
+
+- **Where you are**: one line, with the evidence (the branch, the PR number, the last phase).
+- **Next step**: the skill, and why this one. Mark skills the user must type (`disable-model-invocation`) as "you type"; invoke a model-invocable one only if the user agrees.
+- **After that**: the remaining path as a short arrow chain, e.g. `/to-tickets → /implement ×N → /code-review → /pr → /retro`.
+- **Phase boundary**: if moving on, which of Continue / `/clear` / `/handoff` / Subagent / `/compact` fits (see [PHASE-BOUNDARIES.md](PHASE-BOUNDARIES.md)).
+
+If two rows fit equally, ask one question to decide; don't guess.
+
+The rest of this file is the map that table draws from.
 
 Before stating what a skill does or recommending a step be skipped, read that skill's SKILL.md: the summaries here are for orientation only. pstack skills live in the plugin, under `~/.claude/plugins/cache/pstack-claude/pstack/<version>/skills/`; this map was written against **0.9.172**. If a skill named here is gone from the installed version, say so instead of routing to it.
 
@@ -23,6 +67,11 @@ The two sets are not rival flows. They split the work by layer:
 - Ad-hoc work with no spec or ticket → **`/poteto-mode`** drives it. The SessionStart hook routes multi-file tasks there on its own.
 
 Inside either driver, pstack's principles still apply: verify on the real artifact, name the data shape first, delete before you add.
+
+**Two local rules cross both layers** (also in `~/.claude/CLAUDE.md`):
+
+- **Grilling inside pstack.** `/grill-with-docs` cannot be model-invoked, so when a pstack skill needs to interview the user in a working directory, it invokes `grilling` then `domain-modeling` directly. Same interview, same `GLOSSARY.md` and ADRs.
+- **Every published issue goes through `issue-style`**: 繁體中文 with English codes and terms, an academic-humanizer pass, a Mermaid diagram when there is a flow, and the user's approval before publishing. This covers `/to-spec`, `/to-tickets`, `/triage` briefs, `/wayfinder` tickets and plain `gh issue` calls.
 
 pstack skills are written `pstack:<name>` here. Two names collide; see Close calls.
 

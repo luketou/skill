@@ -9,9 +9,17 @@ Snapshot of the agent skills installed in `~/.agents/skills`, kept here to recor
 | `cmi-hpc/` | local, rewritten from [luketou/mdgen_neighbor](https://github.com/luketou/mdgen_neighbor) `.claude/skills/hpc-workflow`; `reference.md` (connection, node hardware, node selection, submit) and `scripts/` (`hpc_run.py`, `smoke_cpu.sh`) added 2026-11-22 | none |
 | `m5-hpc/` | local, m5 RTX 4090 cluster workflow | none |
 | `matt-pstack/` | local, merges `mattpocock/ask-matt` with the [pstack](https://github.com/michael-denyer/pstack-claude) plugin's skills (written against pstack 0.9.172); `PHASE-BOUNDARIES.md` copied from `ask-matt` with a pstack section added | MIT, derived from `mattpocock/` |
+| `issue-style/` | local, house rules for publishing issues; reads `~/.claude/skills/academic-humanizer` ([AIScientists-Dev](https://github.com/AIScientists-Dev), MIT), which is not vendored here | none |
+| `config/` | local, `~/.claude/pstack-models.md` (pstack per-role models plus the codex-wsl / agy runner convention) and the `CLAUDE.md` section that wires `issue-style` and grilling into pstack | none |
 | `slurm_alias/` | local, Slurm HPC alias shortcuts (`q`, `qs`, `pbs`) and node monitor | none |
 
 Upstream hashes come from `~/.agents/.skill-lock.json` (`skillFolderHash`). Running `npx skills update` overwrites the local changes listed below; restore them from this repo.
+
+## Local changes (2026-12-10)
+
+- `matt-pstack/`: now model-invocable ("下一步要幹嘛", "what now") and state-aware. A new **Decide the next step** section reads the conversation, git, PRs, issues and domain docs, matches the first of 16 states on the main flow, and answers with where you are, one next skill, the remaining path, and the phase-boundary move. Adds two cross-layer rules: pstack interviews via `grilling` + `domain-modeling`, and every published issue goes through `issue-style`. Still written against pstack-claude 0.9.172 (the cursor/plugins build is disabled locally: no SessionStart hook in Claude Code, and it lacks `thermos`, `deslop`, `fix-ci` and others this router uses).
+- `issue-style/` (new): issues in 繁體中文 with English codes and terms, an academic-humanizer pass (claim-evidence discipline, no hype), a Mermaid diagram only when the issue has a flow, and the user's approval before publishing.
+- `config/` (new): copy `pstack-models.md` to `~/.claude/` and append `CLAUDE.issues-and-grilling.md` plus `@~/.claude/pstack-models.md` to `~/.claude/CLAUDE.md`.
 
 ## Local changes (2026-12-04)
 
@@ -32,7 +40,8 @@ Upstream hashes come from `~/.agents/.skill-lock.json` (`skillFolderHash`). Runn
 | Skill | 呼叫方式 | 功能 | 使用時機 |
 |---|---|---|---|
 | `ask-matt` | 手動 | 這套 skill 的導覽：根據你的情況推薦該用哪個 skill 或流程 | 忘了有哪些 skill、不確定從哪個開始時 |
-| `matt-pstack` | 手動 | `ask-matt` 加上 pstack 的合併導覽：Matt 管規劃（grill → spec → tickets），pstack 管每件工作的執行與驗證；含撞名 skill 的選用表 | 同時裝了 pstack，不確定該用 Matt 還是 pstack 的 skill 時 |
+| `matt-pstack` | 自動 | 先讀目前狀態（對話、git、PR、issue、領域文件），對照 16 種情況推薦**一個**下一步 skill，並列出後續路線；也是 Matt 與 pstack 的合併地圖 | 不知道下一步要做什麼時；說「下一步要幹嘛」或打 `/matt-pstack` |
+| `issue-style` | 自動 | 發 issue 前的規範：繁中撰寫、academic-humanizer 潤稿、有流程才加 mermaid 圖、發布前給你確認 | `to-spec`、`to-tickets`、`triage`、`wayfinder` 或 `gh issue` 發布前 |
 | `grilling` | 自動 | 以決策樹方式一輪輪追問，直到雙方對計畫有共同理解 | 想把計畫、決策或想法的漏洞問出來時；說「grill」時觸發 |
 | `grill-me` | 手動 | 呼叫 `grilling` 的捷徑 | 想直接開始被追問、壓力測試計畫時 |
 | `grill-with-docs` | 手動 | `grilling` 加 `domain-modeling`：邊追問邊寫 ADR 與術語表 | 釐清設計的同時要留下決策紀錄與專案術語時 |
