@@ -10,6 +10,7 @@ Snapshot of the agent skills installed in `~/.agents/skills`, kept here to recor
 | `m5-hpc/` | local, m5 RTX 4090 cluster workflow | none |
 | `matt-pstack/` | local, merges `mattpocock/ask-matt` with the [pstack](https://github.com/michael-denyer/pstack-claude) plugin's skills (written against pstack 0.9.172); `PHASE-BOUNDARIES.md` copied from `ask-matt` with a pstack section added | MIT, derived from `mattpocock/` |
 | `slurm_alias/` | local, Slurm HPC alias shortcuts (`q`, `qs`, `pbs`) and node monitor | none |
+| `agents-md/` | local, sections to paste into a project's `AGENTS.md`; `handoff.zh-TW.md` covers keeping a local `HANDOFF.md` and handing off when a safety classifier stops a session | none |
 
 Upstream hashes come from `~/.agents/.skill-lock.json` (`skillFolderHash`). Running `npx skills update` overwrites the local changes listed below; restore them from this repo.
 
